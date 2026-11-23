@@ -42,8 +42,10 @@ test("menu actions redraw saved choices from cache without collecting usage agai
   await run();
   assert.deepEqual(JSON.parse(await readFile(reportCache, "utf8")), report);
   await run(["--toggle-provider", "claude-code"]);
+  await run(["--toggle-provider", "gemini"]);
   const { stdout } = await run();
-  assert.match(stdout, /^Claude Code · Off \|.*checked=false/m);
+  assert.match(stdout, /^--Claude Code · Off \|.*checked=false/m);
+  assert.match(stdout, /^--Gemini · Off \|.*checked=false/m);
   assert.equal(await readFile(calls, "utf8"), "collect\n", "toggling must not trigger another host scan");
   assert.match(stdout, /Refresh \|.*param1=--refresh/);
 
@@ -56,5 +58,5 @@ test("menu actions redraw saved choices from cache without collecting usage agai
   const goodCache = await readFile(reportCache, "utf8");
   await assert.rejects(run([], "Schedule", { OMT_TEST_FAIL: "1" }));
   assert.equal(await readFile(reportCache, "utf8"), goodCache, "a failed collection must preserve the last usable report");
-  assert.match((await run()).stdout, /^Claude Code · Off \|.*checked=false/m);
+  assert.match((await run()).stdout, /^--Claude Code · Off \|.*checked=false/m);
 });

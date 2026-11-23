@@ -118,16 +118,41 @@ export function saveQuotaToHost(records, { hostName = DEFAULT_HOST_NAME } = {}) 
   }
 }
 
-// Browser-sourced Cursor tokens also feed SwiftBar when macOS denies cookie-file access.
+function isSyncableBrowserUsage(r) {
+  if (!r || !r.provider) return false;
+  if (r.provider === "cursor") return ["measured_tokens", "estimated_cost"].includes(r.metricType);
+  if (r.provider === "deepseek") return ["measured_tokens", "estimated_cost", "balance"].includes(r.metricType);
+  return false;
+}
+
+// Browser-sourced usage (Cursor tokens, DeepSeek tokens/balance) feeds SwiftBar when
+// macOS denies cookie-file access or credentials live only in the browser.
 export async function saveUsageToHost(records, { hostName = DEFAULT_HOST_NAME } = {}) {
-  const usage = (Array.isArray(records) ? records : []).filter(
-    (r) => r?.provider === "cursor" && ["measured_tokens", "estimated_cost"].includes(r.metricType),
-  );
+  const usage = (Array.isArray(records) ? records : []).filter(isSyncableBrowserUsage);
   if (!usage.length) return;
   const response = await nativeRequest(hostName, { type: "saveUsage", records: usage });
   if (response?.ok !== true || response.saved !== usage.length) {
-    throw new Error("native host did not save Cursor usage");
+    throw new Error("native host did not save browser usage");
   }
+}
+
+export async function refreshDeepSeekBalanceInHost({
+  hostName = DEFAULT_HOST_NAME,
+  deepseekApiKey,
+  nativeTimeoutMs = DEFAULT_NATIVE_TIMEOUT_MS,
+} = {}) {
+  if (!deepseekApiKey) return { ok: true, records: [] };
+  return nativeRequest(hostName, { type: "getDeepSeekBalance", deepseekApiKey }, nativeTimeoutMs);
+}
+
+// Non-secret diagnostic line written to ~/.oh-my-tokens/host.log (fire-and-forget).
+export function logDiagToHost(detail, { hostName = DEFAULT_HOST_NAME } = {}) {
+  try {
+    if (typeof chrome === "undefined" || !chrome.runtime?.sendNativeMessage) return;
+    chrome.runtime.sendNativeMessage(hostName, { type: "logDiag", detail }, () => {
+      void chrome.runtime?.lastError;
+    });
+  } catch {}
 }
 
 async function viaSample() {

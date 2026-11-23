@@ -25,6 +25,7 @@ async function runNativeHost(message, env = {}, prepareHome, inspectHome) {
       ...process.env,
       HOME: home,
       USERPROFILE: home,
+      GEMINI_HOME: join(home, ".gemini"),
       DEEPSEEK_API_KEY: "",
       TZ: "UTC",
       ...env,
@@ -81,6 +82,58 @@ test("browser Fable usage reaches the menu cache without access to Chrome cookie
   assert.deepEqual(response, { ok: true, saved: 1 });
 });
 
+test("saveUsage merges DeepSeek tokens and balance without wiping Cursor cache", async () => {
+  const cursorRec = {
+    provider: "cursor",
+    model: "claude-opus-5-5",
+    metricType: "measured_tokens",
+    window: "today",
+    inputTokens: 100,
+    outputTokens: 50,
+    cacheTokens: 0,
+    requests: 1,
+    updatedAt: new Date().toISOString(),
+  };
+  const dsTok = {
+    provider: "deepseek",
+    model: "deepseek-chat",
+    metricType: "measured_tokens",
+    window: "today",
+    inputTokens: 200,
+    outputTokens: 80,
+    cacheTokens: 40,
+    requests: 2,
+    updatedAt: new Date().toISOString(),
+  };
+  const dsBal = {
+    provider: "deepseek",
+    model: null,
+    metricType: "balance",
+    window: "today",
+    balance: 42.5,
+    currency: "CNY",
+    updatedAt: new Date().toISOString(),
+  };
+
+  // First push DeepSeek tokens alongside existing Cursor + DeepSeek balance in cache.
+  const res = await runNativeHost(
+    { type: "saveUsage", records: [dsTok] },
+    {},
+    async (home) => {
+      await mkdir(join(home, ".oh-my-tokens"));
+      await writeFile(
+        join(home, ".oh-my-tokens", "usage-cache.json"),
+        JSON.stringify({ records: [cursorRec, dsBal] }),
+      );
+    },
+    async (home) => {
+      const cache = JSON.parse(await readFile(join(home, ".oh-my-tokens", "usage-cache.json"), "utf8"));
+      assert.deepEqual(cache.records, [cursorRec, dsBal, dsTok]);
+    },
+  );
+  assert.deepEqual(res, { ok: true, saved: 1 });
+});
+
 test("empty browser usage does not wipe the last successful snapshot", async () => {
   const cache = { records: [{ provider: "cursor", metricType: "measured_tokens", inputTokens: 123 }] };
   const response = await runNativeHost({ type: "saveUsage", records: [] }, {}, async (home) => {
@@ -104,6 +157,7 @@ test("native host writes one framed response and exits cleanly", async () => {
       USERPROFILE: home,
       TRAE_CLI_HOME: join(home, ".trae", "cli"),
       TRAE_HOME: join(home, ".trae"),
+      GEMINI_HOME: join(home, ".gemini"),
       DEEPSEEK_API_KEY: "",
       TZ: "UTC",
     },

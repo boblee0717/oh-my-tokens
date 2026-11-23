@@ -104,14 +104,17 @@ all providers/models**, and the dropdown shows each provider/model flat (one gla
 - **Cursor** — real per-model tokens + cost fetched standalone from cursor.com's usage
   events (`cursor-usage.js`); the cost is Cursor's own reported per-event value.
 - **Kimi Code** — tokens from local logs (`~/.kimi-code` wire files), no cost (no price source yet).
+- **Gemini** — tokens from local logs (`~/.gemini/tmp/*/chats/session-*.json[l]` for Gemini CLI and `~/.gemini/antigravity*/brain/*/.system_generated/logs/transcript.jsonl` for Antigravity).
+- **DeepSeek** — balance from `api.deepseek.com/user/balance` (API key via `~/.oh-my-tokens/config.json`, `DEEPSEEK_API_KEY`, or Extension Options) plus per-model tokens synced from `platform.deepseek.com` via the Chrome extension into `usage-cache.json`.
 All costs are **estimates, not billing** (flagged in the dropdown).
 
 ## Scope / limits
-In the menu-bar dropdown's **Provider visibility** section, click a provider directly to
-hide or restore it. These actions stay at the top level to avoid submenu issues in older
-SwiftBar versions. Native checkmarks and **On / Off** labels show the current choice,
-which updates immediately after a click. Hidden providers stay in this list
-even with no usage data. Choices are saved in `~/.oh-my-tokens/menubar-prefs.json`
+Open **Providers (N/M)** in the menu-bar dropdown and click a provider to hide or restore
+it. Native checkmarks and **On / Off** labels show the current choice, which updates
+immediately after a click. Hidden providers stay in this list even with no usage data.
+Each provider's header row shows its plan, freshness, and balance/today/rollup summary
+inline, with per-model breakdown and 7d/30d totals in a submenu (`--`), while quota `%`
+bars remain flat at the top level. Choices are saved in `~/.oh-my-tokens/menubar-prefs.json`
 alongside the title style.
 **On · No data** means display is enabled but no records are currently available.
 For DeepSeek balance, configure its API key using the [setup instructions](../README.md#deepseek-api-key-optional).

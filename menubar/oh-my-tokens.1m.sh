@@ -51,7 +51,7 @@ fi
 
 if [ "${1:-}" = "--toggle-provider" ]; then
   case "${2:-}" in
-    claude-code | codex | traex | cursor | deepseek | kimi) ;;
+    claude-code | codex | traex | cursor | deepseek | kimi | gemini) ;;
     *) echo "Unknown provider: ${2:-}" >&2; exit 1 ;;
   esac
   "${NODE}" --input-type=module -e '

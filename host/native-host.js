@@ -1,6 +1,7 @@
 import { buildUsageReport } from "./report.js";
 import { mergeQuotaCache } from "./quota-cache.js";
-import { writeUsageCache } from "./usage-cache.js";
+import { mergeUsageCache } from "./usage-cache.js";
+import { parseDeepSeekUsage } from "./parsers/deepseek.js";
 import { checkUpdate, applyUpdate } from "./update-manager.js";
 
 const HOST_VERSION = "0.0.0-m5";
@@ -57,17 +58,40 @@ function writeMessage(obj) {
   });
 }
 
+function isCacheableBrowserUsage(r) {
+  if (!r || !r.provider) return false;
+  if (r.provider === "cursor") return ["measured_tokens", "estimated_cost"].includes(r.metricType);
+  if (r.provider === "deepseek") return ["measured_tokens", "estimated_cost", "balance"].includes(r.metricType);
+  return false;
+}
+
 async function main() {
   const req = (await readMessage());
   process.stdin.pause();
 
   if (req && req.type === "saveUsage") {
-    const pushed = (Array.isArray(req.records) ? req.records : []).filter(
-      (r) => r?.provider === "cursor" && ["measured_tokens", "estimated_cost"].includes(r.metricType),
-    );
+    const pushed = (Array.isArray(req.records) ? req.records : []).filter(isCacheableBrowserUsage);
     // An empty/failed browser fetch must not erase the last successful snapshot.
-    if (pushed.length) await writeUsageCache(pushed);
+    if (pushed.length) {
+      const providers = [...new Set(pushed.map((r) => r.provider))];
+      await mergeUsageCache(pushed, providers);
+    }
     await writeMessage({ ok: true, saved: pushed.length });
+    process.exitCode = 0;
+    return;
+  }
+
+  if (req && req.type === "getDeepSeekBalance") {
+    const apiKey = typeof req.deepseekApiKey === "string" ? req.deepseekApiKey : undefined;
+    try {
+      const records = await parseDeepSeekUsage({ apiKey });
+      if (records.length) {
+        await mergeUsageCache(records, ["deepseek"], { buckets: ["balance"] });
+      }
+      await writeMessage({ ok: true, records });
+    } catch (e) {
+      await writeMessage({ ok: false, records: [], error: e instanceof Error ? e.message : String(e) });
+    }
     process.exitCode = 0;
     return;
   }
@@ -83,6 +107,16 @@ async function main() {
     const providers = [...new Set(pushed.map((r) => r.provider))];
     await mergeQuotaCache(pushed, providers);
     await writeMessage({ ok: true, saved: pushed.length });
+    process.exitCode = 0;
+    return;
+  }
+
+  if (req && req.type === "logDiag") {
+    try {
+      const safe = JSON.stringify(req.detail ?? null).slice(0, 500);
+      console.error(`[${new Date().toISOString()}] omt diag: ${safe}`);
+    } catch {}
+    await writeMessage({ ok: true });
     process.exitCode = 0;
     return;
   }

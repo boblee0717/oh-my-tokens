@@ -1,4 +1,4 @@
-const ALL_PROVIDERS = ["claude-code", "codex", "traex", "deepseek", "cursor", "kimi"];
+const ALL_PROVIDERS = ["claude-code", "codex", "traex", "deepseek", "cursor", "kimi", "gemini"];
 
 async function restore() {
   let s = {};

@@ -6,9 +6,10 @@
 import { fetchCursorQuota } from "./cursor-quota.js";
 import { fetchCursorUsageRecords } from "./cursor-usage.js";
 import { fetchKimiQuota } from "./kimi-quota.js";
+import { fetchGeminiQuota } from "./gemini-quota.js";
 import { fetchCodexQuota, CODEX_QUOTA_SOURCE } from "./codex-quota.js";
 import { mergeQuotaCache, readQuotaCache } from "./quota-cache.js";
-import { writeUsageCache, readUsageCache } from "./usage-cache.js";
+import { mergeUsageCache, readUsageCache } from "./usage-cache.js";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -50,7 +51,7 @@ function newest(records, provider) {
     const u = await readUsageCache();
     if (!hidden.includes("cursor") && Date.now() - newest(u.records, "cursor") >= USAGE_THROTTLE_MS) {
       const r = await fetchCursorUsageRecords();
-      if (r.status === "ok" || r.status === "needs_login") await writeUsageCache(r.records);
+      if (r.status === "ok" || r.status === "needs_login") await mergeUsageCache(r.records, ["cursor"], { buckets: ["usage"] });
     }
   } catch {}
 
@@ -60,6 +61,17 @@ function newest(records, provider) {
     if (!hidden.includes("kimi") && Date.now() - newest(q.records, "kimi") >= QUOTA_THROTTLE_MS) {
       const r = await fetchKimiQuota();
       if (r.status === "ok" || r.status === "needs_login") await mergeQuotaCache(r.records, ["kimi"]);
+    }
+  } catch {}
+
+  // Gemini / Antigravity plan usage % (light) → quota cache.
+  try {
+    const q = await readQuotaCache();
+    if (!hidden.includes("gemini") && Date.now() - newest(q.records, "gemini") >= QUOTA_THROTTLE_MS) {
+      const r = await fetchGeminiQuota();
+      if (r.status === "ok" || (r.status === "needs_login" && q.records.some((x) => x.provider === "gemini"))) {
+        await mergeQuotaCache(r.records, ["gemini"]);
+      }
     }
   } catch {}
 })();

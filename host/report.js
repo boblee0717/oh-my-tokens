@@ -4,6 +4,7 @@ import { parseDeepSeekUsage } from "./parsers/deepseek.js";
 import { parseCursorUsage } from "./parsers/cursor.js";
 import { parseTraeXUsage } from "./parsers/traex.js";
 import { parseKimiUsage } from "./parsers/kimi.js";
+import { parseGeminiUsage } from "./parsers/gemini.js";
 import { estimateCostUSD } from "./pricing.js";
 import { getUpdateForReport } from "./update-manager.js";
 
@@ -74,6 +75,11 @@ export async function buildUsageReport(hostVersion, opts = {}) {
     report.records.push(...(await parseKimiUsage()));
   } catch (e) {
     report.errors.push({ provider: "kimi", message: String(e) });
+  }
+  try {
+    report.records.push(...(await parseGeminiUsage()));
+  } catch (e) {
+    report.errors.push({ provider: "gemini", message: String(e) });
   }
   try {
     report.records.push(...(await parseCursorUsage()));

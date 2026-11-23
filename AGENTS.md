@@ -3,6 +3,33 @@
 Key decisions and incident records shared across agent sessions.
 
 
+## 2026-11-23: Gemini / Antigravity integration + DeepSeek web API migration
+
+- **Gemini local parser** (`host/parsers/gemini.js`): read-only local log scanner covering
+  both Gemini CLI (`~/.gemini/tmp/*/chats/session-*.jsonl` and legacy `.json`, deduped by
+  message `id`, splitting `cached` out of `input` and counting `thoughts` as output) and
+  Antigravity / Antigravity CLI (`~/.gemini/antigravity*/brain/*/.system_generated/logs/transcript.jsonl`,
+  skipping `transcript_full.jsonl`, deduped by `step_index`, non-cached `input_tokens` separate
+  from `cache_read_tokens`).
+- **Gemini standalone quota** (`host/gemini-quota.js`, wired into `refresh-quota.js` at 90s
+  throttle): **Bob approved reading Antigravity's local OAuth token** — legacy file
+  `~/.gemini/jetski-standalone-oauth-token` / `~/.gemini/antigravity-cli/antigravity-oauth-token`
+  or macOS Keychain item `service="gemini", account="antigravity"` (which Antigravity migrates
+  the token into, encoded with `go-keyring-base64:`) — under the same narrow exception as
+  Kimi Code: read ONLY that managed OAuth token; never log or persist tokens/secrets anywhere
+  else. Refreshes expired access tokens via `oauth2.googleapis.com/token` using the desktop
+  OAuth client_id/client_secret extracted at runtime from `~/.local/bin/agy` (caching ONLY
+  byte offsets in `~/.oh-my-tokens/gemini-oauth-offsets.json`), writes back `access_token` +
+  `expiry` only for file-backed tokens, and calls
+  `daily-cloudcode-pa.googleapis.com/v1internal:loadCodeAssist` + `retrieveUserQuota` (+
+  `retrieveUserQuotaSummary`) to emit `quota_percent` buckets for the menu bar.
+- **DeepSeek platform web connector** (`extension/deepseek-usage.js`): `platform.deepseek.com`
+  retired `/api/v0/usage/amount` in favor of `/api/v0/usage/by_api_key/amount?start=&end=&tz=`
+  (requires `x-client-platform: web`) and exposes wallet balances via
+  `/api/v0/users/get_user_summary` (`normal_wallets` + `bonus_wallets`). `usage-cache.json`
+  now merges per `(provider, usage|balance)` bucket via `mergeUsageCache`, and `background.js`
+  + `menubar/format.mjs` sync and render DeepSeek tokens and balance alongside Cursor.
+
 ## 2026-08-01: Menu-bar quota-bucket title + Kimi standalone quota (PR #3)
 
 - **Bucket title** (`menubar/format.mjs`): opt-in style, default stays the classic 🎫

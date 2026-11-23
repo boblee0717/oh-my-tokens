@@ -74,3 +74,29 @@ test("usage sync rejects failed or incomplete native acknowledgements", async ()
     globalThis.chrome = originalChrome;
   }
 });
+
+test("saveUsageToHost forwards DeepSeek token and balance records", async () => {
+  const originalChrome = globalThis.chrome;
+  const sent = [];
+  try {
+    globalThis.chrome = {
+      runtime: {
+        sendNativeMessage: (_host, message, callback) => {
+          sent.push(message);
+          callback({ ok: true, saved: message.records.length });
+        },
+      },
+    };
+    await saveUsageToHost([
+      { provider: "deepseek", metricType: "measured_tokens", model: "deepseek-chat", window: "today" },
+      { provider: "deepseek", metricType: "balance", balance: 12, currency: "CNY", window: "today" },
+      { provider: "gemini", metricType: "measured_tokens", model: "gemini-4-neon-high", window: "today" },
+    ]);
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].type, "saveUsage");
+    assert.equal(sent[0].records.length, 2);
+    assert.deepEqual(sent[0].records.map((r) => r.metricType), ["measured_tokens", "balance"]);
+  } finally {
+    globalThis.chrome = originalChrome;
+  }
+});

@@ -19,8 +19,9 @@ const PROVIDER_LABEL = {
   cursor: "Cursor",
   deepseek: "DeepSeek",
   kimi: "Kimi Code",
+  gemini: "Gemini",
 };
-const PROVIDER_ORDER = ["claude-code", "codex", "traex", "cursor", "deepseek", "kimi"];
+const PROVIDER_ORDER = ["claude-code", "codex", "traex", "cursor", "deepseek", "kimi", "gemini"];
 
 function abbr(n) {
   n = Number(n) || 0;
@@ -32,6 +33,11 @@ function abbr(n) {
 function money(n) {
   n = Number(n) || 0;
   return n >= 100 ? "$" + n.toFixed(0) : "$" + n.toFixed(2);
+}
+function fmtBalance(n) {
+  n = Number(n) || 0;
+  if (Math.abs(n) >= 1e3) return abbr(n);
+  return Number.isInteger(n) ? String(n) : n.toFixed(2);
 }
 function pctStr(n) {
   n = Math.max(0, Math.min(100, Number(n) || 0));
@@ -518,11 +524,22 @@ function updateFooterSuffix(update) {
   const hidden = hiddenProviders();
   const errs = (Array.isArray(report.errors) ? report.errors : []).filter((e) => !hidden.has(e.provider));
 
-  // Merge standalone Cursor usage (real tokens + estimated cost the host fetched from
-  // cursor.com), replacing the local request-count-only records so Cursor shows tokens +
-  // cost and contributes to the headline total.
-  const cursorUsage = readUsageCache().filter((r) => r.provider === "cursor");
+  // Merge cached web/browser usage (Cursor tokens + DeepSeek tokens/balance) into the
+  // local report. Cursor web usage supersedes local request_count records; DeepSeek
+  // cached balance only fills in when the host didn't fetch a live balance.
+  const cachedUsage = readUsageCache();
+  const cursorUsage = cachedUsage.filter((r) => r.provider === "cursor");
   if (cursorUsage.length) recs = recs.filter((r) => r.provider !== "cursor").concat(cursorUsage);
+  const deepseekUsage = cachedUsage.filter((r) => r.provider === "deepseek");
+  if (deepseekUsage.length) {
+    const hasLiveBalance = recs.some((r) => r.provider === "deepseek" && r.metricType === "balance");
+    const cachedTokens = deepseekUsage.filter((r) => r.metricType !== "balance");
+    const cachedBalance = hasLiveBalance ? [] : deepseekUsage.filter((r) => r.metricType === "balance");
+    if (cachedTokens.length) {
+      recs = recs.filter((r) => !(r.provider === "deepseek" && r.metricType !== "balance")).concat(cachedTokens);
+    }
+    if (cachedBalance.length) recs = recs.concat(cachedBalance);
+  }
   recs = recs.filter((r) => !hidden.has(r.provider));
 
   // ----- menu-bar title: one "bucket" per quota window showing REMAINING capacity.
@@ -553,100 +570,116 @@ function updateFooterSuffix(update) {
   // When the title shows buckets, keep the cost/token total one click away.
   line(`oh-my-tokens · today${titleIsBuckets && headline !== "—" ? ` · ${headline}` : ""} |${item({ color: COL.dim, size: 11 })}`);
 
-  // ----- plan usage % (popup-written cache + any fresher host quota records) -----
+  // ----- unified per-provider sections: quota % bars stay flat at top level, while
+  // per-model breakdown, balances, and 7d/30d rollups live in a `--` submenu on each
+  // provider's header row so the dropdown stays compact and never overflows vertically.
   writeQuotaSamples(report, recs, quotaRecords);
-  if (quotaRecords.length) {
+  let anyEstimated = false;
+  const quotaByProv = {};
+  for (const q of quotaRecords) (quotaByProv[q.provider] ??= []).push(q);
+  const presentProviders = PROVIDER_ORDER.filter(
+    (p) => quotaByProv[p]?.length || recs.some((r) => r.provider === p),
+  );
+  if (presentProviders.length) {
     line("---");
-    line(`PLAN USAGE |${item({ color: COL.muted, size: 10 })}`);
-    const byProv = {};
-    for (const q of quotaRecords) (byProv[q.provider] ??= []).push(q);
-    for (const p of PROVIDER_ORDER) {
-      if (!byProv[p]) continue;
-      const recs = byProv[p];
-      const plan = recs.find((q) => q.planType)?.planType;
-      // Per-provider freshness: Cursor refreshes standalone every minute; Claude/Codex
-      // only update while Chrome is open, so a single global timestamp would mislead.
-      const newest = Math.max(...recs.map((q) => Date.parse(q.updatedAt) || 0));
+    for (const p of presentProviders) {
+      const qRecs = quotaByProv[p] || [];
+      const pr = recs.filter((r) => r.provider === p);
+      const plan = qRecs.find((q) => q.planType)?.planType;
+      const newest = qRecs.length ? Math.max(...qRecs.map((q) => Date.parse(q.updatedAt) || 0)) : 0;
       const age = newest ? ageStr(new Date(newest).toISOString()) : "";
       const stale = newest && Date.now() - newest > 24 * 3600e3;
-      const meta = [plan, age && `${age}${stale ? " (stale)" : ""}`].filter(Boolean).join(" · ");
-      // Quota rows are rendered at the TOP level (no `--`) so they're visible the moment
-      // the dropdown opens — one glance, no submenu drill-down.
-      line(`▸ ${PROVIDER_LABEL[p] || p}${meta ? ` · ${meta}` : ""} |${item({ color: COL.primary, size: 12 })}`);
-      const width = Math.max(...recs.map((q) => (q.windowLabel || "usage").length));
-      for (const q of recs) {
-        const hasPercent = q.usedPercent != null;
-        const n = Number(q.usedPercent) || 0;
-        const label = (q.windowLabel || "usage").padEnd(width);
-        const reset = formatReset(q.resetsAt);
-        const spend = q.costUSD != null
-          ? ` $${Number(q.costUSD).toFixed(2)}${q.limitUSD != null ? ` / $${Number(q.limitUSD).toFixed(2)}` : ""}`
-          : "";
-        const pct = hasPercent ? ` ${`${pctStr(n)}%`.padStart(6)}  ${bar(n)}` : "";
-        line(`${label}${spend}${pct}${reset ? `  ${reset}` : ""} |${item({ color: pctColor(n), size: 12, font: "Menlo" })}`);
-      }
-    }
-  }
 
-  // ----- usage by provider/model (today), rendered FLAT (top level, one step) -----
-  let anyEstimated = false;
-  const present = PROVIDER_ORDER.filter((p) => recs.some((r) => r.provider === p));
-  for (const p of present) {
-    const pr = recs.filter((r) => r.provider === p);
-    const provCost = pr
-      .filter((r) => r.window === "today" && r.metricType === "estimated_cost")
-      .reduce((s, r) => s + (Number(r.costUSD) || 0), 0);
-    line("---");
-    line(`${PROVIDER_LABEL[p] || p}${provCost > 0 ? ` · ${money(provCost)} today` : ""} |${item({ color: COL.primary, size: 12 })}`);
-
-    const bal = pr.find((r) => r.metricType === "balance");
-    if (bal) line(`Balance  ${abbr(bal.balance)} ${bal.currency || ""} |${item({ color: COL.primary, size: 12, font: "Menlo" })}`);
-
-    const today = pr.filter((r) => r.window === "today");
-    const models = [...new Set(today.map((r) => r.model).filter(Boolean))];
-    if (!models.length && !bal) line(`no activity today |${item({ color: COL.dim, size: 11 })}`);
-    for (const m of models) {
-      const mt = today.filter((r) => r.model === m);
-      const tok = mt.find((r) => r.metricType === "measured_tokens");
-      const cost = mt.find((r) => r.metricType === "estimated_cost");
-      const reqs = tok?.requests ?? mt.find((r) => r.metricType === "request_count")?.requests ?? 0;
-      const parts = [`${reqs} req`];
-      if (cost) {
-        parts.push(money(cost.costUSD));
-        if (cost.confidence === "low") anyEstimated = true;
-      }
-      if (tok) parts.push(`${abbr((tok.inputTokens || 0) + (tok.outputTokens || 0) + (tok.cacheTokens || 0))} tok`);
-      line(`${m}  ${parts.join(" · ")} |${item({ color: COL.primary, size: 12, font: "Menlo" })}`);
-    }
-
-    // 7d / 30d rollup on a single compact top-level line.
-    const roll = [];
-    for (const w of ["7d", "30d"]) {
-      const wr = pr.filter((r) => r.window === w);
-      if (!wr.length) continue;
-      const wcost = wr
+      const balances = pr.filter((r) => r.metricType === "balance");
+      const today = pr.filter((r) => r.window === "today");
+      const provCost = today
         .filter((r) => r.metricType === "estimated_cost")
         .reduce((s, r) => s + (Number(r.costUSD) || 0), 0);
-      const wreq = wr
-        .filter((r) => r.metricType === "measured_tokens" || r.metricType === "request_count")
-        .reduce((s, r) => s + (Number(r.requests) || 0), 0);
-      roll.push(`${w} ${wcost > 0 ? money(wcost) + " · " : ""}${wreq} req`);
+      const provTok = today
+        .filter((r) => r.metricType === "measured_tokens")
+        .reduce((s, r) => s + (Number(r.inputTokens) || 0) + (Number(r.outputTokens) || 0) + (Number(r.cacheTokens) || 0), 0);
+      const models = [...new Set(today.map((r) => r.model).filter(Boolean))];
+      if (pr.some((r) => r.metricType === "estimated_cost" && r.confidence === "low")) anyEstimated = true;
+
+      const roll = [];
+      for (const w of ["7d", "30d"]) {
+        const wr = pr.filter((r) => r.window === w);
+        if (!wr.length) continue;
+        const wcost = wr
+          .filter((r) => r.metricType === "estimated_cost")
+          .reduce((s, r) => s + (Number(r.costUSD) || 0), 0);
+        const wreq = wr
+          .filter((r) => r.metricType === "measured_tokens" || r.metricType === "request_count")
+          .reduce((s, r) => s + (Number(r.requests) || 0), 0);
+        roll.push(`${w} ${wcost > 0 ? money(wcost) + " · " : ""}${wreq} req`);
+      }
+
+      // Compact inline summary on the header row so balances/today/rollup are visible
+      // without opening the submenu.
+      const summaryParts = [];
+      const nonZeroBal = balances.find((b) => Number(b.balance) > 0);
+      if (nonZeroBal) summaryParts.push(`${fmtBalance(nonZeroBal.balance)} ${nonZeroBal.currency || ""}`.trim());
+      if (provCost > 0 || provTok > 0) {
+        const t = [provCost > 0 ? money(provCost) : "", provTok > 0 ? `${abbr(provTok)} tok` : ""].filter(Boolean).join(" · ");
+        summaryParts.push(`today ${t}`);
+      } else if (roll.length) {
+        summaryParts.push(roll[0]);
+      }
+
+      const meta = [plan, age && `${age}${stale ? " (stale)" : ""}`, ...summaryParts].filter(Boolean).join(" · ");
+      line(`▸ ${PROVIDER_LABEL[p] || p}${meta ? ` · ${meta}` : ""} |${item({ color: COL.primary, size: 12 })}`);
+
+      // Submenu under the provider header: balances, per-model breakdown, 7d/30d rollup.
+      if (pr.length) {
+        for (const bal of balances) {
+          line(`--Balance  ${fmtBalance(bal.balance)} ${bal.currency || ""} |${item({ color: COL.primary, size: 12, font: "Menlo" })}`);
+        }
+        if (!models.length && !balances.length) {
+          line(`--no activity today |${item({ color: COL.dim, size: 11 })}`);
+        }
+        for (const m of models) {
+          const mt = today.filter((r) => r.model === m);
+          const tok = mt.find((r) => r.metricType === "measured_tokens");
+          const cost = mt.find((r) => r.metricType === "estimated_cost");
+          const reqs = tok?.requests ?? mt.find((r) => r.metricType === "request_count")?.requests ?? 0;
+          const parts = [`${reqs} req`];
+          if (cost) parts.push(money(cost.costUSD));
+          if (tok) parts.push(`${abbr((tok.inputTokens || 0) + (tok.outputTokens || 0) + (tok.cacheTokens || 0))} tok`);
+          line(`--${m}  ${parts.join(" · ")} |${item({ color: COL.primary, size: 12, font: "Menlo" })}`);
+        }
+        if (roll.length) line(`--${roll.join("    ")} |${item({ color: COL.dim, size: 11, font: "Menlo" })}`);
+      }
+
+      // Quota % rows stay at the TOP level (no `--`) so remaining limits are visible on click.
+      if (qRecs.length) {
+        const width = Math.max(...qRecs.map((q) => (q.windowLabel || "usage").length));
+        for (const q of qRecs) {
+          const hasPercent = q.usedPercent != null;
+          const n = Number(q.usedPercent) || 0;
+          const label = (q.windowLabel || "usage").padEnd(width);
+          const reset = formatReset(q.resetsAt);
+          const spend = q.costUSD != null
+            ? ` $${Number(q.costUSD).toFixed(2)}${q.limitUSD != null ? ` / $${Number(q.limitUSD).toFixed(2)}` : ""}`
+            : "";
+          const pct = hasPercent ? ` ${`${pctStr(n)}%`.padStart(6)}  ${bar(n)}` : "";
+          line(`${label}${spend}${pct}${reset ? `  ${reset}` : ""} |${item({ color: pctColor(n), size: 12, font: "Menlo" })}`);
+        }
+      }
     }
-    if (roll.length) line(`${roll.join("    ")} |${item({ color: COL.dim, size: 11, font: "Menlo" })}`);
   }
 
-  // ----- menu-bar preferences (written via the plugin script) -----
+  // ----- menu-bar preferences (tucked into compact submenus so footer never overflows) -----
   const pluginScript = process.env.OMT_PLUGIN_SCRIPT;
   if (pluginScript) {
     line("---");
-    line(`Provider visibility |${item({ color: COL.dim, size: 11 })}`);
+    const visibleCount = PROVIDER_ORDER.filter((p) => !hidden.has(p)).length;
+    line(`Providers (${visibleCount}/${PROVIDER_ORDER.length}) |${item({ color: COL.primary, size: 12 })}`);
     for (const provider of PROVIDER_ORDER) {
       const visible = !hidden.has(provider);
       const hasData = recs.some((r) => r.provider === provider) || quotaRecords.some((r) => r.provider === provider);
-      line(`${PROVIDER_LABEL[provider]} · ${visible ? "On" : "Off"}${visible && !hasData ? " · No data" : ""} | bash="${pluginScript}" param1=--toggle-provider param2=${provider} terminal=false refresh=true checked=${visible}`);
+      line(`--${PROVIDER_LABEL[provider]} · ${visible ? "On" : "Off"}${visible && !hasData ? " · No data" : ""} | bash="${pluginScript}" param1=--toggle-provider param2=${provider} terminal=false refresh=true checked=${visible}`);
     }
-    line("---");
-    line(`Menu bar style |${item({ color: COL.dim, size: 11 })}`);
+    line(`Menu bar style |${item({ color: COL.primary, size: 12 })}`);
     const opt = (name, val, img) =>
       line(
         `--${name}${style === val ? " ✓" : ""} | bash="${pluginScript}" param1=--set-style param2=${val} terminal=false refresh=true sfimage=${img}`,

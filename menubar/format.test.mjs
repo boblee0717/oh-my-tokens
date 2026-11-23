@@ -83,9 +83,9 @@ test("provider menu actions hide and restore a source while preserving other pre
     { provider: "cursor", metricType: "estimated_cost", window: "today", costUSD: 1 },
   ] };
   let output = await runFormat(report, env);
-  assert.match(output, /Provider visibility \|/);
-  assert.match(output, /^Claude Code · On \|.*checked=true/m);
-  assert.match(output, /^Kimi Code · Off \|.*checked=false/m);
+  assert.match(output, /Providers \(6\/7\) \|/);
+  assert.match(output, /^--Claude Code · On \|.*checked=true/m);
+  assert.match(output, /^--Kimi Code · Off \|.*checked=false/m);
   const clickClaude = async () => {
     const action = output.split("\n").find((line) => line.includes("param1=--toggle-provider param2=claude-code"));
     const [, script, option, provider] = action.match(/bash="([^"]+)" param1=(--toggle-provider) param2=(claude-code)/);
@@ -94,29 +94,30 @@ test("provider menu actions hide and restore a source while preserving other pre
   };
   await clickClaude();
   assert.deepEqual(JSON.parse(await readFile(prefs, "utf8")), { ...originalPrefs, hiddenProviders: ["kimi", "claude-code"] });
-  assert.match(output, /^Claude Code · Off \|.*checked=false/m);
+  assert.match(output, /^--Claude Code · Off \|.*checked=false/m);
   assert.doesNotMatch(output, /claude-only-model/);
   assert.match(output.split("\n")[0], /\$1\.00/);
   await clickClaude();
   assert.deepEqual(JSON.parse(await readFile(prefs, "utf8")), originalPrefs);
-  assert.match(output, /^Claude Code · On \|.*checked=true/m);
+  assert.match(output, /^--Claude Code · On \|.*checked=true/m);
   assert.match(output, /claude-only-model/);
   assert.match(output.split("\n")[0], /\$4\.00/);
 });
 
-test("all hidden providers remain available to restore from the menu without usage data", async () => {
+test("all hidden providers remain available to restore from the Providers submenu without usage data", async () => {
   const dir = await mkdtemp(join(tmpdir(), "omt-provider-menu-empty-"));
   const prefs = join(dir, "prefs.json");
   const cache = join(dir, "empty.json");
-  await writeFile(prefs, JSON.stringify({ hiddenProviders: ["claude-code", "codex", "traex", "cursor", "deepseek", "kimi"] }));
+  await writeFile(prefs, JSON.stringify({ hiddenProviders: ["claude-code", "codex", "traex", "cursor", "deepseek", "kimi", "gemini"] }));
   await writeFile(cache, JSON.stringify({ records: [] }));
   const out = await runFormat({ records: [] }, {
     OMT_MENUBAR_PREFS: prefs, OMT_QUOTA_CACHE: cache, OMT_USAGE_CACHE: cache,
     OMT_PLUGIN_SCRIPT: "/plugins with spaces/oh-my-tokens.1m.sh",
   });
+  assert.match(out, /^Providers \(0\/7\) \|/m);
   const actions = out.split("\n").filter((line) => line.includes("param1=--toggle-provider"));
-  assert.equal(actions.length, 6);
-  assert.ok(actions.every((line) => !line.startsWith("--")), "provider actions must be reachable without opening a submenu");
+  assert.equal(actions.length, 7);
+  assert.ok(actions.every((line) => line.startsWith("--")), "provider actions live under the Providers submenu to keep the dropdown compact");
   assert.ok(actions.every((line) => line.includes("· Off |") && line.includes("checked=false")));
   assert.ok(actions.every((line) => line.includes('bash="/plugins with spaces/oh-my-tokens.1m.sh"') && line.includes("terminal=false refresh=true")));
 });
@@ -130,11 +131,11 @@ test("enabled providers distinguish missing data from a reported zero balance", 
     OMT_PLUGIN_SCRIPT: join(here, "oh-my-tokens.1m.sh"),
   };
   const missing = await runFormat({ records: [] }, env);
-  assert.match(missing, /^DeepSeek · On · No data \|.*checked=true/m);
+  assert.match(missing, /^--DeepSeek · On · No data \|.*checked=true/m);
   const zero = await runFormat({ records: [
     { provider: "deepseek", metricType: "balance", window: "today", balance: 0, currency: "USD" },
   ] }, env);
-  assert.match(zero, /^DeepSeek · On \|.*checked=true/m);
+  assert.match(zero, /^--DeepSeek · On \|.*checked=true/m);
   assert.match(zero, /Balance\s+0 USD/);
 });
 
@@ -820,8 +821,8 @@ test("a provider missing from PROVIDER_ORDER still gets a bucket", async () => {
       savedAt: "2026-07-31T08:00:00.000Z",
       records: [
         {
-          id: "gemini::quota:5h:quota_percent",
-          provider: "gemini",
+          id: "gengin::quota:5h:quota_percent",
+          provider: "gengin",
           metricType: "quota_percent",
           usedPercent: 40,
           windowLabel: "5h",
@@ -839,7 +840,104 @@ test("a provider missing from PROVIDER_ORDER still gets a bucket", async () => {
   const m = out.split("\n")[0].match(/^\s*\| templateImage=(.+)$/);
   assert.ok(m, "unknown provider should still render a bucket, not fall back to the headline");
   const png = Buffer.from(m[1], "base64");
-  // One provider group: the 23px GEMINI label is wider than its 17px window cell.
+  // One provider group: the 23px GENGIN label is wider than its 17px window cell.
   assert.equal(png.readUInt32BE(16), 23);
   assert.equal(png.readUInt32BE(20), 20);
+});
+
+test("merges cached DeepSeek tokens and balance while preferring live host balance", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "omt-format-deepseek-cache-"));
+  const quotaCache = join(dir, "quota-cache.json");
+  const usageCache = join(dir, "usage-cache.json");
+  await writeFile(quotaCache, JSON.stringify({ records: [] }));
+  await writeFile(
+    usageCache,
+    JSON.stringify({
+      savedAt: "2026-11-23T08:00:00.000Z",
+      records: [
+        {
+          id: "deepseek:deepseek-chat:today:measured_tokens",
+          provider: "deepseek",
+          model: "deepseek-chat",
+          metricType: "measured_tokens",
+          window: "today",
+          inputTokens: 1000,
+          outputTokens: 500,
+          cacheTokens: 500,
+          requests: 4,
+        },
+        {
+          id: "deepseek::today:balance:cny",
+          provider: "deepseek",
+          model: null,
+          metricType: "balance",
+          window: "today",
+          balance: 10,
+          currency: "CNY",
+        },
+      ],
+    }),
+  );
+
+  // Without live balance, cached balance + tokens both appear.
+  const cachedOnly = await runFormat(
+    { generatedAt: "2026-11-23T08:05:00.000Z", errors: [], records: [] },
+    { OMT_QUOTA_CACHE: quotaCache, OMT_USAGE_CACHE: usageCache, OMT_PLUGIN_SCRIPT: join(here, "oh-my-tokens.1m.sh") },
+  );
+  assert.match(cachedOnly, /^▸ DeepSeek · 10 CNY · today 2\.0K tok \|/m);
+  assert.match(cachedOnly, /--Balance\s+10 CNY/);
+  assert.match(cachedOnly, /--deepseek-chat\s+4 req · 2\.0K tok/);
+  assert.match(cachedOnly, /^--DeepSeek · On \|/m);
+
+  // With live host balance, live balance wins and cached tokens remain.
+  const withLive = await runFormat(
+    {
+      generatedAt: "2026-11-23T08:05:00.000Z",
+      errors: [],
+      records: [
+        {
+          id: "deepseek::today:balance:cny",
+          provider: "deepseek",
+          model: null,
+          metricType: "balance",
+          window: "today",
+          balance: 99,
+          currency: "CNY",
+        },
+      ],
+    },
+    { OMT_QUOTA_CACHE: quotaCache, OMT_USAGE_CACHE: usageCache },
+  );
+  assert.match(withLive, /--Balance\s+99 CNY/);
+  assert.doesNotMatch(withLive, /--Balance\s+10 CNY/);
+  assert.match(withLive, /--deepseek-chat\s+4 req · 2\.0K tok/);
+});
+
+test("renders Gemini usage records and visibility toggle", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "omt-format-gemini-"));
+  const empty = join(dir, "empty.json");
+  await writeFile(empty, JSON.stringify({ records: [] }));
+  const out = await runFormat(
+    {
+      generatedAt: "2026-11-23T08:05:00.000Z",
+      errors: [],
+      records: [
+        {
+          id: "gemini:gemini-4-neon-high:today:measured_tokens",
+          provider: "gemini",
+          model: "gemini-4-neon-high",
+          metricType: "measured_tokens",
+          window: "today",
+          inputTokens: 10000,
+          outputTokens: 2000,
+          cacheTokens: 88000,
+          requests: 3,
+        },
+      ],
+    },
+    { OMT_QUOTA_CACHE: empty, OMT_USAGE_CACHE: empty, OMT_PLUGIN_SCRIPT: join(here, "oh-my-tokens.1m.sh") },
+  );
+  assert.match(out, /^▸ Gemini · today 100\.0K tok \|/m);
+  assert.match(out, /--gemini-4-neon-high\s+3 req · 100\.0K tok/);
+  assert.match(out, /^--Gemini · On \|.*param2=gemini/m);
 });

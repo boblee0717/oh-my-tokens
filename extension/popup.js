@@ -12,8 +12,9 @@ const PROVIDER_NAMES = {
   deepseek: "DeepSeek",
   cursor: "Cursor",
   kimi: "Kimi Code",
+  gemini: "Gemini",
 };
-const ALL_PROVIDERS = ["claude-code", "codex", "traex", "deepseek", "cursor", "kimi"];
+const ALL_PROVIDERS = ["claude-code", "codex", "traex", "deepseek", "cursor", "kimi", "gemini"];
 let activeProviders = ALL_PROVIDERS;
 
 const _compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
@@ -321,7 +322,7 @@ async function load() {
     try {
       await saveUsageToHost(report.records, { hostName: settings.hostName });
     } catch {
-      console.warn("oh-my-tokens: Cursor usage cache sync failed");
+      console.warn("oh-my-tokens: browser usage cache sync failed");
     }
   }
 }
@@ -352,7 +353,13 @@ async function applyWebResult(provider, fetcher) {
           (hasQuota && r.metricType === "quota_percent")
         ),
     );
-    report.records = [...base, ...result.records];
+    const existingBalanceIds = new Set(
+      base.filter((r) => r.provider === provider && r.metricType === "balance").map((r) => r.id),
+    );
+    const incoming = result.records.filter(
+      (r) => !(r.metricType === "balance" && existingBalanceIds.has(r.id)),
+    );
+    report.records = [...base, ...incoming];
   }
   render();
 }
@@ -398,7 +405,13 @@ document.getElementById("provider-filter").addEventListener("click", async (e) =
   render();
   if (enabling && report && report._source !== "sample") {
     const fetchers = { "claude-code": fetchClaudeQuota, cursor: fetchCursorUsage, deepseek: fetchDeepSeekUsage, codex: fetchCodexQuota };
-    if (fetchers[p]) await applyWebResult(p, () => fetchers[p]());
+    if (fetchers[p]) {
+      await applyWebResult(p, () => fetchers[p]());
+      if (p === "cursor" || p === "deepseek") {
+        const settings = await getSettings();
+        saveUsageToHost(report.records, { hostName: settings.hostName }).catch(() => {});
+      }
+    }
   }
 });
 
