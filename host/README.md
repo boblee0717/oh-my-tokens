@@ -40,7 +40,7 @@ Two end-to-end tests, both self-skipping when their prerequisites are absent:
   this drives Edge. Skips unless Windows + Edge + the host registered for Edge
   (`install.ps1 -Browser edge`) + a Node with global `WebSocket` (≥ 22).
 
-The Cursor fixture tests need a `sqlite3` CLI and self-skip when it's absent (e.g. Windows).
+The Grok Build fixture tests need a `sqlite3` CLI and self-skip when it's absent (e.g. Windows).
 
 ## Install as a Chrome Native Messaging host (macOS)
 
@@ -77,9 +77,9 @@ nothing to stdout (diagnostics go to `%USERPROFILE%\.oh-my-tokens\host.log`), so
 length-prefixed binary stdio protocol is preserved — covered by the end-to-end
 `host/test/run-host.test.js` (spawns the `.cmd` and checks the framed response is intact).
 
-> **Cursor on Windows:** the local fallback parser shells out to a `sqlite3` CLI, which
+> **Grok Build on Windows:** the local fallback parser shells out to a `sqlite3` CLI, which
 > Windows doesn't ship. With no `sqlite3` on `PATH` the local parser yields no records (it
-> degrades silently); Cursor usage still comes from the web connector, the primary source.
+> degrades silently); Grok Build usage still comes from the web connector, the primary source.
 
 ### DeepSeek API key
 

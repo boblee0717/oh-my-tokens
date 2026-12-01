@@ -69,10 +69,10 @@ export function getCookies(hostLike, browser = "chrome") {
       const hex = r.slice(i + 1);
       try {
         const v = decryptValue(hex, key);
-        if (!v && name === "WorkosCursorSessionToken") throw new Error("Unsupported Cursor cookie encryption");
+        if (!v && name === "WorkosCursorSessionToken") throw new Error("Unsupported Grok Build cookie encryption");
         if (v) out[name] = v;
       } catch {
-        if (name === "WorkosCursorSessionToken") throw new Error("Cannot decrypt Cursor session");
+        if (name === "WorkosCursorSessionToken") throw new Error("Cannot decrypt Grok Build session");
         // skip individual cookie that fails to decrypt
       }
     }

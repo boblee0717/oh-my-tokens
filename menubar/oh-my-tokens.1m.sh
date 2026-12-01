@@ -2,7 +2,7 @@
 # oh-my-tokens — SwiftBar/xbar plugin. Refreshes every 1 minute (filename ".1m.").
 #
 # <xbar.title>oh-my-tokens</xbar.title>
-# <xbar.desc>AI coding tool usage (Claude Code / Codex / TraeX / Cursor / DeepSeek) in the menu bar.</xbar.desc>
+# <xbar.desc>AI coding tool usage (Claude Code / Codex / TraeX / Grok Build / DeepSeek) in the menu bar.</xbar.desc>
 # <xbar.author>oh-my-tokens</xbar.author>
 # <swiftbar.hideAbout>false</swiftbar.hideAbout>
 #
@@ -77,7 +77,7 @@ FORMAT="${OMT_FORMAT:-$HOME/.oh-my-tokens/menubar/format.mjs}"
 [ -f "${FORMAT}" ] || FORMAT="${HERE}/format.mjs"  # dev fallback: alongside the script
 # Installed host CLI (install.sh copies the runtime here).
 REPORT_CLI="${OMT_HOST_CLI:-$HOME/.oh-my-tokens/native-host/host/index.js}"
-# Standalone quota refresh (fetches Cursor plan usage via the saved cookie and Kimi Code
+# Standalone quota refresh (fetches Grok Build plan usage via the saved cookie and Kimi Code
 # plan usage via the local CLI's managed OAuth token — no browser).
 REFRESH_CLI="$(dirname "${REPORT_CLI}")/refresh-quota.js"
 REPORT_CACHE="${OMT_REPORT_CACHE:-$HOME/.oh-my-tokens/report-cache.json}"

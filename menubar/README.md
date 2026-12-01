@@ -1,6 +1,6 @@
 # oh-my-tokens — macOS menu bar (SwiftBar plugin)
 
-Shows your AI coding tool usage (Claude Code / Codex / TraeX / Cursor / DeepSeek / Kimi Code) in the macOS
+Shows your AI coding tool usage (Claude Code / Codex / TraeX / Grok Build / DeepSeek / Kimi Code) in the macOS
 menu bar, without opening Chrome. It reuses the existing native host for local token / cost /
 request numbers and canonical Codex `rate_limits` quota snapshots. A popup-written browser
 analytics cache can add Claude.ai usage and replace an older Codex quota record for the same
@@ -53,7 +53,7 @@ Two styles, switchable from the dropdown (**Menu bar style**, persisted in
   points SwiftBar at the plugin folder (only if you don't already use one), launches it.
 
 ## Plan usage % (quota)
-Cursor and Claude.ai plan usage are login-gated. Codex is different: when local
+Grok Build and Claude.ai plan usage are login-gated. Codex is different: when local
 `token_count` events contain canonical `limit_id: "codex"` `rate_limits`, the native host
 emits its 5h and weekly quota directly. The menu bar also actively reads the installed
 Codex client's `account/rateLimits/read` via `codex app-server` every ~2 minutes,
@@ -64,17 +64,17 @@ if the CLI is outside PATH and the usual Homebrew locations.
 Browser analytics sit behind Cloudflare, so the extension can also cache Codex analytics (and
 Claude.ai usage) in `~/.oh-my-tokens/quota-cache.json`:
 
-- **Cursor — standalone, with a browser fallback.** Each background refresh runs
+- **Grok Build — standalone, with a browser fallback.** Each background refresh runs
   `refresh-quota.js`, which reads your saved `cursor.com` cookie from the browser cookie
   store (macOS Keychain, one-time "Always Allow"), calls `cursor.com/api/usage-summary`
   itself, and merges the result when macOS permits access to the cookie file.
   (`chrome-cookies.js` does the read/decrypt; `cursor-quota.js` does the fetch/map.)
   If SwiftBar cannot read that file, Chrome's extension fetches both quota and per-model
   tokens/cost every 10 minutes using the existing web session. It sends token/cost records
-  (retrying a rejected extension-origin POST from a temporary Cursor dashboard tab)
+  (retrying a rejected extension-origin POST from a temporary Grok Build dashboard tab)
   to the native host (`{type:"saveUsage"}`), which writes `~/.oh-my-tokens/usage-cache.json`.
   Opening or refreshing the extension popup also syncs those records. No extra SwiftBar
-  permissions are needed; this fallback requires Chrome to be running and Cursor signed in.
+  permissions are needed; this fallback requires Chrome to be running and Grok Build signed in.
 - **Kimi Code — standalone via the local CLI's token.** `refresh-quota.js` also calls
   `api.kimi.com/coding/v1/usages` (the same endpoint the CLI's `/usage` panel uses) with
   the managed OAuth token from `~/.kimi-code/credentials/kimi-code.json`, refreshing it
@@ -88,7 +88,7 @@ Claude.ai usage) in `~/.oh-my-tokens/quota-cache.json`:
   Codex analytics in the browser, it caches those records; the menu bar can use them when
   they are newer for the same 5h or weekly window.
 
-The cache **merges per provider** (`mergeQuotaCache`), so the standalone Cursor refresh and
+The cache **merges per provider** (`mergeQuotaCache`), so the standalone Grok Build refresh and
 the extension's Claude/Codex pushes never clobber each other. On each menu refresh, the
 formatter merges cached and host quota **per quota window**, keeping the record with the newer
 `updatedAt`. Each provider line shows its own freshness ("just now" / "31m ago", "(stale)"
@@ -101,8 +101,8 @@ all providers/models**, and the dropdown shows each provider/model flat (one gla
 - **Codex** — tokens from local logs × an **assumed GPT price** (`host/pricing.js`, `gpt`
   family — edit if you know the real rates).
 - **TraeX** — tokens from local logs × the same assumed price table when the model name is priced.
-- **Cursor** — real per-model tokens + cost fetched standalone from cursor.com's usage
-  events (`cursor-usage.js`); the cost is Cursor's own reported per-event value.
+- **Grok Build** — real per-model tokens + cost fetched standalone from cursor.com's usage
+  events (`cursor-usage.js`); the cost is Grok Build's own reported per-event value.
 - **Kimi Code** — tokens from local logs (`~/.kimi-code` wire files), no cost (no price source yet).
 - **Gemini** — tokens from local logs (`~/.gemini/tmp/*/chats/session-*.json[l]` for Gemini CLI and `~/.gemini/antigravity*/brain/*/.system_generated/logs/transcript.jsonl` for Antigravity).
 - **DeepSeek** — balance from `api.deepseek.com/user/balance` (API key via `~/.oh-my-tokens/config.json`, `DEEPSEEK_API_KEY`, or Extension Options) plus per-model tokens synced from `platform.deepseek.com` via the Chrome extension into `usage-cache.json`.
@@ -121,11 +121,11 @@ For DeepSeek balance, configure its API key using the [setup instructions](../RE
 Hiding a provider excludes its quota, usage, errors, and tokens from the menu-bar totals
 and skips its standalone quota refresh.
 
-If macOS denies SwiftBar access to Chrome's cookie store, existing Cursor data is retained.
-The Chrome extension also refreshes Cursor quota every 10 minutes while Chrome is running.
+If macOS denies SwiftBar access to Chrome's cookie store, existing Grok Build data is retained.
+The Chrome extension also refreshes Grok Build quota every 10 minutes while Chrome is running.
 
-- Codex/TraeX/Cursor costs use assumed/derived rates — directional, not invoices.
-- Quota % freshness: Cursor is live (standalone); TraeX is local when `rate_limits` exist;
+- Codex/TraeX/Grok Build costs use assumed/derived rates — directional, not invoices.
+- Quota % freshness: Grok Build is live (standalone); TraeX is local when `rate_limits` exist;
   Codex is as fresh as its newest local canonical `token_count` snapshot unless newer browser
   analytics are cached for that window; Claude.ai is popup-driven.
 - Update checks are read from the native host's report and cached briefly so the 1-minute

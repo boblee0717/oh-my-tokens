@@ -1,4 +1,4 @@
-// Cursor web connector — Cursor's usage lives on the cursor.com dashboard, not in local
+// Grok Build web connector — Grok Build's usage lives on the cursor.com dashboard, not in local
 // logs. We fetch it from the extension using the user's existing cursor.com session
 // (host_permissions: https://cursor.com/*; fetch with credentials:"include"). We never read
 // or store the WorkOS session cookie — the browser attaches it automatically.
@@ -60,10 +60,10 @@ function quotaRecord({ label, usedPercent, resetsAt, planType }) {
     usedPercent: Math.round(Math.max(0, Math.min(100, Number(usedPercent) || 0)) * 10) / 10,
     windowLabel: label,
     resetsAt: resetsAt || undefined,
-    planType: planType || "Cursor",
+    planType: planType || "Grok Build",
     updatedAt: new Date().toISOString(),
     confidence: "high",
-    warnings: ["Cursor account-level plan usage from the dashboard"],
+    warnings: ["Grok Build account-level plan usage from the dashboard"],
   };
 }
 
@@ -148,8 +148,8 @@ export function mapUsageEvents(json, now = new Date(), partial = false) {
   const updatedAt = now.toISOString();
   const records = [];
   const baseWarn = partial
-    ? ["Cursor usage from cursor.com dashboard API", "partial: only the most recent events were fetched"]
-    : ["Cursor usage from cursor.com dashboard API"];
+    ? ["Grok Build usage from cursor.com dashboard API", "partial: only the most recent events were fetched"]
+    : ["Grok Build usage from cursor.com dashboard API"];
 
   for (const window of ["today", "7d", "30d"]) {
     const min = cutoff[window];
@@ -265,8 +265,8 @@ async function fetchEventRecords(fetchImpl, now, post = postJson) {
   return mapUsageEvents({ usageEventsDisplay: all }, now, partial);
 }
 
-// Cursor rejects the extension-origin POST with 403. Read from a same-origin
-// Cursor page instead, using Chrome's existing session and permissions.
+// Grok Build rejects the extension-origin POST with 403. Read from a same-origin
+// Grok Build page instead, using Chrome's existing session and permissions.
 function defaultPageDeps() {
   if (typeof chrome === "undefined" || !chrome.tabs || !chrome.scripting) return null;
   return {
@@ -300,19 +300,19 @@ async function fetchEventsInPage(now, deps) {
   let tabId;
   try {
     tabId = (await deps.createTab())?.id;
-    if (tabId == null) throw new Error("Cursor page unavailable");
+    if (tabId == null) throw new Error("Grok Build page unavailable");
     return await fetchEventRecords(null, now, async (_path, body) => {
       // A newly-created tab may still be about:blank or not injectable yet.
       for (let attempt = 0; attempt < 20; attempt++) {
         let response;
         try { response = await deps.post(tabId, body); } catch {}
         if (response) {
-          if (response.status < 200 || response.status >= 300) throw new Error("Cursor page usage request failed");
+          if (response.status < 200 || response.status >= 300) throw new Error("Grok Build page usage request failed");
           return response.json;
         }
         await deps.sleep(250);
       }
-      throw new Error("Cursor page unavailable");
+      throw new Error("Grok Build page unavailable");
     });
   } finally {
     if (tabId != null) await deps.removeTab(tabId);
@@ -351,7 +351,7 @@ export async function fetchCursorUsage(fetchImpl = typeof fetch === "function" ?
       try {
         records.push(...(await fetchEventsInPage(now, pageDeps)));
       } catch {
-        console.warn("oh-my-tokens: Cursor token fetch failed");
+        console.warn("oh-my-tokens: Grok Build token fetch failed");
       }
     }
   }

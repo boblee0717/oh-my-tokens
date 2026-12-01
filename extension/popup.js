@@ -10,7 +10,7 @@ const PROVIDER_NAMES = {
   codex: "Codex",
   traex: "TraeX",
   deepseek: "DeepSeek",
-  cursor: "Cursor",
+  cursor: "Grok Build",
   kimi: "Kimi Code",
   gemini: "Gemini",
 };
@@ -342,7 +342,7 @@ async function applyWebResult(provider, fetcher) {
   } else if (result.records?.length) {
     // Web data supersedes the local fallback: when the web source returns token data for
     // this provider, drop the native host's request_count fallback records for it (e.g.
-    // Cursor's local sqlite request counts give way to the dashboard's per-model tokens).
+    // Grok Build's local sqlite request counts give way to the dashboard's per-model tokens).
     const hasTokens = result.records.some((r) => r.metricType === "measured_tokens");
     const hasQuota = result.records.some((r) => r.metricType === "quota_percent");
     const base = report.records.filter(

@@ -1,10 +1,10 @@
 import { getCookies, cookieHeader } from "./chrome-cookies.js";
 
-// Standalone Cursor token/cost: cursor.com's per-model usage lives on the dashboard, not in
+// Standalone Grok Build token/cost: cursor.com's per-model usage lives on the dashboard, not in
 // local logs. Reuse the saved cursor.com cookie to call the same events endpoint the
 // extension uses, and map to measured_tokens + estimated_cost. Mapping mirrors
 // extension/cursor-web.js `mapUsageEvents` (kept in sync — Chrome sandboxes the extension
-// so it can't import host code). Cost is Cursor's own per-event cents (an estimate of value,
+// so it can't import host code). Cost is Grok Build's own per-event cents (an estimate of value,
 // not a bill). Page-capped + time-bounded so the menu bar never blocks for long.
 
 const BASE = "https://cursor.com";
@@ -49,8 +49,8 @@ export function mapUsageEvents(json, now = new Date(), partial = false) {
   };
   const updatedAt = now.toISOString();
   const baseWarn = partial
-    ? ["Cursor usage from cursor.com dashboard (fetched standalone)", "partial: only recent events fetched"]
-    : ["Cursor usage from cursor.com dashboard (fetched standalone)"];
+    ? ["Grok Build usage from cursor.com dashboard (fetched standalone)", "partial: only recent events fetched"]
+    : ["Grok Build usage from cursor.com dashboard (fetched standalone)"];
   const records = [];
   for (const window of ["today", "7d", "30d"]) {
     const min = cutoff[window];
@@ -107,7 +107,7 @@ export function mapUsageEvents(json, now = new Date(), partial = false) {
           currency: "USD",
           updatedAt,
           confidence: "low",
-          warnings: [...baseWarn, "cost is Cursor's reported per-event value, not authoritative billing"],
+          warnings: [...baseWarn, "cost is Grok Build's reported per-event value, not authoritative billing"],
         });
       }
     }

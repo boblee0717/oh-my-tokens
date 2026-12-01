@@ -16,7 +16,7 @@ const PROVIDER_LABEL = {
   "claude-code": "Claude Code",
   codex: "Codex",
   traex: "TraeX",
-  cursor: "Cursor",
+  cursor: "Grok Build",
   deepseek: "DeepSeek",
   kimi: "Kimi Code",
   gemini: "Gemini",
@@ -102,11 +102,19 @@ function encodePng(width, height, rgba) {
 }
 
 // 3x5 bitmap font for the corner badges (one 3-bit row per entry, MSB = left). Digits +
-// "%" + the full uppercase alphabet, so a provider id we haven't seen yet still renders
-// (lowercase is out — 3x5 has no room for descenders like "p"). At this size a few pairs
+// "%" + the full uppercase alphabet, so a provider id we haven't seen yet still renders.
+// The Grok Build badge also uses mixed case and a space. At this size a few pairs
 // need deliberate asymmetry to stay apart: M is top-heavy vs W bottom-heavy, and N keeps
 // only the top diagonal so it doesn't collide with either.
 const GLYPHS = {
+  " ": [0, 0, 0, 0, 0],
+  r: [0, 0, 6, 4, 4],
+  o: [0, 0, 7, 5, 7],
+  k: [4, 4, 5, 6, 5],
+  u: [0, 0, 5, 5, 7],
+  i: [2, 0, 2, 2, 2],
+  l: [6, 2, 2, 2, 7],
+  d: [1, 1, 7, 5, 7],
   "0": [7, 5, 5, 5, 7],
   "1": [2, 6, 2, 2, 7],
   "2": [7, 1, 7, 4, 7],
@@ -145,11 +153,11 @@ const GLYPHS = {
   Y: [5, 5, 2, 2, 2],
   Z: [7, 1, 2, 4, 7],
 };
-const PROVIDER_SHORT = { "claude-code": "claude" };
+const PROVIDER_SHORT = { "claude-code": "CLAUDE", cursor: PROVIDER_LABEL.cursor };
 function providerShort(p) {
   // Drop anything the font can't draw: an unrenderable char would still reserve badge
   // width and then leave a hole (a provider id with a digit or letter is unaffected).
-  return [...(PROVIDER_SHORT[p] || p).toUpperCase()].filter((ch) => GLYPHS[ch]).join("");
+  return [...(PROVIDER_SHORT[p] || p.toUpperCase())].filter((ch) => GLYPHS[ch]).join("");
 }
 
 function normalizedWindowLabel(label) {
@@ -435,7 +443,7 @@ function writeQuotaSamples(report, records, quotaRecords) {
   } catch {
   }
 }
-// Standalone web-fetched token/cost usage (currently Cursor), written by refresh-quota.js.
+// Standalone web-fetched token/cost usage (currently Grok Build), written by refresh-quota.js.
 function readUsageCache() {
   try {
     const p = process.env.OMT_USAGE_CACHE || join(homedir(), ".oh-my-tokens", "usage-cache.json");
@@ -524,8 +532,8 @@ function updateFooterSuffix(update) {
   const hidden = hiddenProviders();
   const errs = (Array.isArray(report.errors) ? report.errors : []).filter((e) => !hidden.has(e.provider));
 
-  // Merge cached web/browser usage (Cursor tokens + DeepSeek tokens/balance) into the
-  // local report. Cursor web usage supersedes local request_count records; DeepSeek
+  // Merge cached web/browser usage (Grok Build tokens + DeepSeek tokens/balance) into the
+  // local report. Grok Build web usage supersedes local request_count records; DeepSeek
   // cached balance only fills in when the host didn't fetch a live balance.
   const cachedUsage = readUsageCache();
   const cursorUsage = cachedUsage.filter((r) => r.provider === "cursor");

@@ -1,6 +1,6 @@
 import { getCookies, cookieHeader } from "./chrome-cookies.js";
 
-// Standalone Cursor plan-usage fetch: reuse the user's cursor.com login cookie (read from
+// Standalone Grok Build plan-usage fetch: reuse the user's cursor.com login cookie (read from
 // the browser) to call the same dashboard endpoint the extension uses — no browser needed.
 // The mapping below mirrors extension/cursor-web.js `mapUsageSummary` (kept in sync; the
 // extension can't import host code because Chrome sandboxes it to the extension dir).
@@ -41,10 +41,10 @@ function quotaRecord({ label, usedPercent, resetsAt, planType }) {
     usedPercent: Math.round(Math.max(0, Math.min(100, Number(usedPercent) || 0)) * 10) / 10,
     windowLabel: label,
     resetsAt: resetsAt || undefined,
-    planType: planType || "Cursor",
+    planType: planType || "Grok Build",
     updatedAt: new Date().toISOString(),
     confidence: "high",
-    warnings: ["Cursor account-level plan usage from the dashboard (fetched standalone)"],
+    warnings: ["Grok Build account-level plan usage from the dashboard (fetched standalone)"],
   };
 }
 

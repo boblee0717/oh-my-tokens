@@ -1,6 +1,6 @@
 # oh-my-tokens
 
-A local-first usage dashboard for your AI coding tools — **Codex**, **TraeX**, **Claude Code**, **DeepSeek**, **Cursor**, and **Kimi Code**. See it in a **Chrome popup** or a **macOS menu-bar app**: token counts, estimated cost (totalled across all providers), plan-usage %, and balances at a glance.
+A local-first usage dashboard for your AI coding tools — **Codex**, **TraeX**, **Claude Code**, **DeepSeek**, **Grok Build** (formerly Cursor), and **Kimi Code**. See it in a **Chrome popup** or a **macOS menu-bar app**: token counts, estimated cost (totalled across all providers), plan-usage %, and balances at a glance.
 
 Built for personal and team use: install it, adapt it, and make your own version.
 
@@ -11,12 +11,12 @@ Everything starts from one clone; then you choose *how you want to see* your usa
 
 | Setup | One command | What you get | Needs Chrome running? |
 |-------|-------------|--------------|:---------------------:|
-| 🎫 **macOS menu bar** (standalone) | `./install.sh --menubar` | Every tool's tokens / cost / requests **+ Cursor plan-usage % & cost + local Codex quota snapshots**, in the menu bar | **No** — updates with Chrome closed |
+| 🎫 **macOS menu bar** (standalone) | `./install.sh --menubar` | Every tool's tokens / cost / requests **+ Grok Build plan-usage % & cost + local Codex quota snapshots**, in the menu bar | **No** — updates with Chrome closed |
 | 🧩 **Chrome extension** (popup) | `./install.sh` + load unpacked | The same, in a popup — **plus** Claude.ai plan usage and Codex browser analytics when available | Yes |
 | **Both** | `--menubar` + load the extension | Menu bar **and** popup; the extension adds Claude.ai usage and can refresh older Codex quota windows | Yes |
 
 > **Why two paths?** Token/cost and canonical Codex `rate_limits` snapshots come from local
-> logs, and Cursor's usage is reachable with your saved cookie — so the menu bar runs
+> logs, and Grok Build's usage is reachable with your saved cookie — so the menu bar runs
 > standalone. Cloudflare prevents a standalone fetch of browser analytics: Claude.ai needs
 > the extension, while Codex analytics from the extension can provide a newer record for the
 > same quota window than the local snapshot.
@@ -26,7 +26,7 @@ Everything starts from one clone; then you choose *how you want to see* your usa
 | Data | 🎫 Menu bar | 🧩 Extension |
 |------|:----------:|:-----------:|
 | Local tokens / cost / requests (Claude Code · Codex · TraeX · Kimi Code · DeepSeek) | ✅ | ✅ |
-| Cursor tokens / cost / plan-usage % | ✅ | ✅ |
+| Grok Build tokens / cost / plan-usage % | ✅ | ✅ |
 | Codex quota % from local canonical `rate_limits` | ✅¹ | ✅ |
 | Claude.ai plan usage + newer Codex browser analytics | ↳ from the extension² | ✅ |
 | Show / hide providers | — | ✅ |
@@ -49,7 +49,7 @@ cd /tmp/oh-my-tokens
 ```
 
 A 🎫 item appears showing **today's total estimated cost and total tokens**; the dropdown breaks down
-plan-usage % and per-provider tokens/cost in one tap. Cursor and local Codex quota snapshots
+plan-usage % and per-provider tokens/cost in one tap. Grok Build and local Codex quota snapshots
 (when the logs contain canonical `rate_limits`) refresh on their own, so they remain available
 with Chrome closed.
 Details + uninstall: [`menubar/README.md`](./menubar/README.md).
@@ -140,7 +140,7 @@ These tools track usage separately (or not in a glanceable way). `oh-my-tokens` 
 
 ## Architecture
 
-One **Native Messaging host** (log parsers + a DeepSeek client + a standalone Cursor fetch) feeds two independent viewers. No long-running daemon and no open port: the host runs on demand, reads logs / calls APIs, returns JSON, and exits.
+One **Native Messaging host** (log parsers + a DeepSeek client + a standalone Grok Build fetch) feeds two independent viewers. No long-running daemon and no open port: the host runs on demand, reads logs / calls APIs, returns JSON, and exits.
 
 ```
   Chrome extension (popup) ─┐                         ┌─▶ ~/.claude, ~/.codex, ~/.trae/cli, ~/.kimi-code
@@ -162,16 +162,16 @@ Cloudflare.
 | **TraeX** | local JSONL `$TRAE_CLI_HOME/sessions/**` or `~/.trae/cli/sessions/**` | session tokens + estimated cost when the model is priced + quota %/credits when `rate_limits` are present |
 | **Kimi Code** | local `~/.kimi-code/sessions/**/wire.jsonl` | per-turn tokens by model (no cost estimate — no authoritative price source yet) |
 | **DeepSeek** | DeepSeek API (balance) + platform.deepseek.com (token usage) | balance + per-model per-day token usage |
-| **Cursor** | cursor.com dashboard API (popup; **and the menu-bar host standalone, via your saved cookie**) + local sqlite fallback | per-model tokens + estimated cost, quota %, billing-cycle on-demand spend / limit; prompts login when signed out |
+| **Grok Build** | cursor.com dashboard API (popup; **and the menu-bar host standalone, via your saved cookie**) + local sqlite fallback | per-model tokens + estimated cost, quota %, billing-cycle on-demand spend / limit; prompts login when signed out |
 
-Codex, TraeX, Claude Code, and Cursor **quota %** render as progress bars; DeepSeek shows balance. Cursor's **On-demand** row shows dashboard-reported spend and its cap for the current billing cycle, separately from per-model cost estimates. Per-model cost figures are **estimates, not billing** — Claude uses a published price table; Codex uses static OpenRouter list prices for GPT-5.6 Luna, Terra, and Sol (including Pro variants), then falls back to the generic GPT estimate for other model names; TraeX uses the same generic estimate when its model names match it; Cursor uses its own per-event reported value; Kimi Code shows tokens only, no cost (no authoritative price source yet). Edit `host/pricing.js` to update the static table. In the **menu bar**, Codex quota comes from the latest local canonical snapshot (not a live fetch); if the extension has newer browser analytics, the menu bar keeps that newer record per quota window. Claude.ai remains extension-provided, while Cursor remains standalone.
+Codex, TraeX, Claude Code, and Grok Build **quota %** render as progress bars; DeepSeek shows balance. Grok Build's **On-demand** row shows dashboard-reported spend and its cap for the current billing cycle, separately from per-model cost estimates. Per-model cost figures are **estimates, not billing** — Claude uses a published price table; Codex uses static OpenRouter list prices for GPT-5.6 Luna, Terra, and Sol (including Pro variants), then falls back to the generic GPT estimate for other model names; TraeX uses the same generic estimate when its model names match it; Grok Build uses its own per-event reported value; Kimi Code shows tokens only, no cost (no authoritative price source yet). Edit `host/pricing.js` to update the static table. In the **menu bar**, Codex quota comes from the latest local canonical snapshot (not a live fetch); if the extension has newer browser analytics, the menu bar keeps that newer record per quota window. Claude.ai remains extension-provided, while Grok Build remains standalone.
 
 ## Repo layout
 
 ```
 oh-my-tokens/
 ├─ extension/   # MV3 Chrome extension (no build step, no deps)
-├─ host/        # Native Messaging host (log parsers + DeepSeek client + standalone Cursor fetch)
+├─ host/        # Native Messaging host (log parsers + DeepSeek client + standalone Grok Build fetch)
 │  └─ parsers/  # claude / codex / traex / deepseek / cursor / kimi
 ├─ menubar/     # macOS menu-bar app (SwiftBar plugin + installer)
 ├─ shared/      # UsageRecord schema
@@ -182,7 +182,7 @@ oh-my-tokens/
 
 Log parsing happens entirely on your machine. The host returns only **aggregated** usage (no raw prompts/responses). The only outbound calls are to DeepSeek's API (with your key) and to claude.ai / platform.deepseek.com / cursor.com for quota and token usage.
 
-**Menu-bar standalone fetch (macOS):** to show Cursor usage without Chrome open, the host reads your saved `cursor.com` cookie from the local Chrome cookie store — decrypted with the key in your login Keychain (you approve this once via the standard macOS prompt). The cookie is used only to call `cursor.com` from your own machine; it is never logged, stored elsewhere, or sent anywhere but cursor.com.
+**Menu-bar standalone fetch (macOS):** to show Grok Build usage without Chrome open, the host reads your saved `cursor.com` cookie from the local Chrome cookie store — decrypted with the key in your login Keychain (you approve this once via the standard macOS prompt). The cookie is used only to call `cursor.com` from your own machine; it is never logged, stored elsewhere, or sent anywhere but cursor.com.
 
 ## License
 
@@ -192,4 +192,4 @@ See [LICENSE](./LICENSE) for the full text.
 
 ## Status
 
-Ready to use on **macOS and Windows** (Chrome, Edge, or Chromium); the optional **menu-bar app is macOS-only**. On Windows the Cursor *local* fallback parser needs a `sqlite3` CLI on `PATH` (not bundled with Windows); without it Cursor data still comes from the web connector, which is the primary source. Linux follows the macOS path (`install.sh`).
+Ready to use on **macOS and Windows** (Chrome, Edge, or Chromium); the optional **menu-bar app is macOS-only**. On Windows the Grok Build *local* fallback parser needs a `sqlite3` CLI on `PATH` (not bundled with Windows); without it Grok Build data still comes from the web connector, which is the primary source. Linux follows the macOS path (`install.sh`).

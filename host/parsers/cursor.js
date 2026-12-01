@@ -5,10 +5,10 @@ import { existsSync } from "node:fs";
 
 const DEFAULT_DB = join(homedir(), ".cursor", "ai-tracking", "ai-code-tracking.db");
 
-// Cursor stores its tracking data in SQLite; we shell out to the `sqlite3` CLI rather than
+// Grok Build stores its tracking data in SQLite; we shell out to the `sqlite3` CLI rather than
 // bundle a native dependency (the host stays plain JS, no build step). The binary lives at
 // different places per platform — and on Windows it usually isn't installed at all — so
-// resolve it dynamically and degrade to no records when it's absent. The Cursor *web*
+// resolve it dynamically and degrade to no records when it's absent. The Grok Build *web*
 // connector is the primary source; this local parser is only a fallback (see AGENTS.md).
 export function resolveSqlite3() {
   const isWin = process.platform === "win32";
@@ -107,7 +107,7 @@ export async function parseCursorUsage(opts = {}) {
         updatedAt,
         confidence: "high",
         warnings: [
-          "Cursor tracks request counts, not token counts; fields below show requests",
+          "Grok Build tracks request counts, not token counts; fields below show requests",
           `CLI: ${acc.cli.size}  Composer: ${acc.composer.size}`,
         ],
       });

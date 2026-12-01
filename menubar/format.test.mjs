@@ -31,7 +31,7 @@ test("hidden providers stay hidden across cache, report, errors, and style chang
     { provider: "kimi", metricType: "quota_percent", windowLabel: "5h", usedPercent: 50 },
     { provider: "codex", metricType: "estimated_cost", window: "today", costUSD: 2 },
   ] }, { OMT_MENUBAR_PREFS: prefs, OMT_QUOTA_CACHE: quotaCache, OMT_USAGE_CACHE: usageCache });
-  assert.match(out, /Cursor/);
+  assert.match(out, /Grok Build/);
   assert.match(out, /Plan usage\s+0\.5%/);
   assert.doesNotMatch(out, /kimi|hidden-model|10M tok/i);
   assert.match(out.split("\n")[0], /\$2/);
@@ -154,7 +154,7 @@ function pngAlphaAt(png, x, y) {
   return raw[y * stride + 1 + x * 4 + 3];
 }
 
-test("Cursor on-demand displays billing-cycle spend and cap without changing today's cost", async () => {
+test("Grok Build on-demand displays billing-cycle spend and cap without changing today's cost", async () => {
   const dir = await mkdtemp(join(tmpdir(), "omt-on-demand-"));
   const quotaCache = join(dir, "quota.json");
   const usageCache = join(dir, "usage.json");
@@ -685,9 +685,14 @@ test("buckets image keeps different providers in separate buckets", async () => 
   const m = out.split("\n")[0].match(/^\s*\| templateImage=(.+)$/);
   assert.ok(m, "title should be a template image");
   const png = Buffer.from(m[1], "base64");
-  // Two 23px provider groups (claude + cursor) separated by the 7px group gap.
-  assert.equal(png.readUInt32BE(16), 53);
+  // CLAUDE takes 23px and Grok Build takes 39px, with a 7px gap.
+  assert.equal(png.readUInt32BE(16), 69);
   assert.equal(png.readUInt32BE(20), 20);
+  assert.equal(pngAlphaAt(png, 34, 15), 0, "lowercase r starts below cap height");
+  assert.equal(pngAlphaAt(png, 34, 17), 255, "lowercase r is visible");
+  assert.equal(pngAlphaAt(png, 46, 17), 0, "word space is clear");
+  assert.equal(pngAlphaAt(png, 50, 15), 255, "Build starts with a capital B");
+  assert.equal(pngAlphaAt(png, 68, 15), 255, "final d is visible at the right edge");
 });
 
 test("eight-bucket cap keeps a window from later providers", async () => {
@@ -715,8 +720,8 @@ test("eight-bucket cap keeps a window from later providers", async () => {
   const m = out.split("\n")[0].match(/^\s*\| templateImage=(.+)$/);
   assert.ok(m, "title should be a template image");
   const png = Buffer.from(m[1], "base64");
-  // Claude/Codex/TraeX get two buckets; Cursor and later Kimi still get one.
-  assert.equal(png.readUInt32BE(16), 179);
+  // Claude/Codex/TraeX get two buckets; Grok Build and later Kimi still get one.
+  assert.equal(png.readUInt32BE(16), 195);
 });
 
 test("classic style keeps the cost headline even with quota data", async () => {
