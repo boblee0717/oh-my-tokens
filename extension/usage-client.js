@@ -136,6 +136,12 @@ export async function saveUsageToHost(records, { hostName = DEFAULT_HOST_NAME } 
   }
 }
 
+export async function getGeminiQuota({ hostName = DEFAULT_HOST_NAME } = {}) {
+  const result = await nativeRequest(hostName, { type: "getGeminiQuota" }, DEFAULT_USAGE_TIMEOUT_MS);
+  // Older hosts answer unknown commands with a full usage report.
+  return result?.status === "ok" ? result : { status: result?.status || "error", records: [] };
+}
+
 export async function refreshDeepSeekBalanceInHost({
   hostName = DEFAULT_HOST_NAME,
   deepseekApiKey,

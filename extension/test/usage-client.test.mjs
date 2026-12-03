@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyUpdate, checkUpdate, getUsageReport } from "../usage-client.js";
+import { applyUpdate, checkUpdate, getGeminiQuota, getUsageReport } from "../usage-client.js";
 
 const sampleReport = {
   generatedAt: "2026-05-26T12:00:00.000Z",
@@ -246,5 +246,23 @@ test("a healthy full report taking longer than ten seconds stays native", async 
     globalThis.fetch = originalFetch;
     globalThis.setTimeout = originalSetTimeout;
     globalThis.clearTimeout = originalClearTimeout;
+  }
+});
+
+test("Gemini popup quota uses the configured host and ignores legacy getUsage responses", async () => {
+  const originalChrome = globalThis.chrome;
+  const quota = { status: "ok", records: [{ provider: "gemini", windowLabel: "Weekly", usedPercent: 60 }] };
+  let response = quota;
+  try {
+    globalThis.chrome = { runtime: { sendNativeMessage(host, message, callback) {
+      assert.equal(host, "custom.host");
+      assert.deepEqual(message, { type: "getGeminiQuota" });
+      callback(response);
+    } } };
+    assert.deepEqual(await getGeminiQuota({ hostName: "custom.host" }), quota);
+    response = { records: [{ provider: "codex", metricType: "measured_tokens" }] };
+    assert.deepEqual(await getGeminiQuota({ hostName: "custom.host" }), { status: "error", records: [] });
+  } finally {
+    globalThis.chrome = originalChrome;
   }
 });

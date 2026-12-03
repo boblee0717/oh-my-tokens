@@ -196,7 +196,8 @@ test("fetchGeminiQuota reads go-keyring-base64 Keychain payload when legacy file
     tokenPaths: ["/no/such/gemini-oauth-token"],
     readKeychain: () => decodeKeyringPayload(encoded),
     now: NOW,
-    fetchImpl: async (url) => {
+    fetchImpl: async (url, init) => {
+      assert.match(init.headers["User-Agent"], /^antigravity\/hub\/\d/);
       if (String(url).includes("loadCodeAssist")) {
         return {
           ok: true,
@@ -231,7 +232,7 @@ test("fetchGeminiQuota reads go-keyring-base64 Keychain payload when legacy file
           }),
         };
       }
-      return { ok: true, status: 200, json: async () => ({ buckets: [] }) };
+      throw new Error("fallback endpoint timed out");
     },
   });
   assert.equal(res.status, "ok");
@@ -240,4 +241,16 @@ test("fetchGeminiQuota reads go-keyring-base64 Keychain payload when legacy file
     ["5h", 17, "Google AI Ultra"],
     ["Weekly", 9, "Google AI Ultra"],
   ]);
+});
+
+test("a third-party or model-specific weekly bucket never substitutes for Gemini weekly", () => {
+  const summaryJson = { groups: [{ buckets: [
+    { bucketId: "3p-weekly", window: "weekly", remainingFraction: 0.1 },
+    { bucketId: "gemini-argon-wtu-weekly", window: "weekly", remainingFraction: 0.3 },
+  ] }] };
+  assert.deepEqual(mapGeminiQuota({}, { summaryJson }), []);
+  summaryJson.groups[0].buckets.push({ bucketId: "gemini-weekly", window: "weekly", remainingFraction: 0 });
+  const [weekly] = mapGeminiQuota({}, { summaryJson });
+  assert.equal(weekly.windowLabel, "Weekly");
+  assert.equal(weekly.usedPercent, 100);
 });

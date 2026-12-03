@@ -1,4 +1,5 @@
 import { buildUsageReport } from "./report.js";
+import { fetchGeminiQuota } from "./gemini-quota.js";
 import { mergeQuotaCache } from "./quota-cache.js";
 import { mergeUsageCache } from "./usage-cache.js";
 import { parseDeepSeekUsage } from "./parsers/deepseek.js";
@@ -68,6 +69,11 @@ function isCacheableBrowserUsage(r) {
 async function main() {
   const req = (await readMessage());
   process.stdin.pause();
+
+  if (req?.type === "getGeminiQuota") {
+    await writeMessage(await fetchGeminiQuota());
+    return;
+  }
 
   if (req && req.type === "saveUsage") {
     const pushed = (Array.isArray(req.records) ? req.records : []).filter(isCacheableBrowserUsage);

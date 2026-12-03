@@ -1,4 +1,4 @@
-import { applyUpdate, getUsageReport, DEFAULT_HOST_NAME, saveQuotaToHost, saveUsageToHost } from "./usage-client.js";
+import { applyUpdate, getGeminiQuota, getUsageReport, DEFAULT_HOST_NAME, saveQuotaToHost, saveUsageToHost } from "./usage-client.js";
 import { fetchClaudeQuota } from "./claude-web.js";
 import { fetchDeepSeekUsage } from "./deepseek-usage.js";
 import { fetchCursorUsage } from "./cursor-web.js";
@@ -307,10 +307,13 @@ async function load() {
   // Only fetches for providers the user has enabled.
   if (report._source !== "sample") {
     loginPrompts = {};
+    const geminiQuota = activeProviders.includes("gemini") && applyWebResult("gemini", () => getGeminiQuota(settings));
     if (activeProviders.includes("claude-code")) await applyWebResult("claude-code", () => fetchClaudeQuota());
     if (activeProviders.includes("cursor")) await applyWebResult("cursor", () => fetchCursorUsage());
     if (activeProviders.includes("deepseek")) await applyWebResult("deepseek", () => fetchDeepSeekUsage());
     if (activeProviders.includes("codex")) await applyWebResult("codex", () => fetchCodexQuota());
+
+    await geminiQuota;
 
     // Cache the freshly-fetched quota % so the macOS menu-bar plugin can show it too.
     // Push when we have quota, or when a provider is explicitly logged out (to clear a
@@ -404,7 +407,10 @@ document.getElementById("provider-filter").addEventListener("click", async (e) =
   try { await chrome.storage.local.set({ enabledProviders: activeProviders }); } catch {}
   render();
   if (enabling && report && report._source !== "sample") {
-    const fetchers = { "claude-code": fetchClaudeQuota, cursor: fetchCursorUsage, deepseek: fetchDeepSeekUsage, codex: fetchCodexQuota };
+    const fetchers = {
+      "claude-code": fetchClaudeQuota, cursor: fetchCursorUsage, deepseek: fetchDeepSeekUsage, codex: fetchCodexQuota,
+      gemini: async () => getGeminiQuota(await getSettings()),
+    };
     if (fetchers[p]) {
       await applyWebResult(p, () => fetchers[p]());
       if (p === "cursor" || p === "deepseek") {

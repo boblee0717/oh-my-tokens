@@ -37,7 +37,8 @@ function antigravityUserAgent() {
     const m = /<key>CFBundleShortVersionString<\/key>\s*<string>([^<]+)<\/string>/.exec(plist);
     if (m?.[1]?.trim()) version = m[1].trim();
   } catch {}
-  cachedUserAgent = `antigravity/${version} ${process.platform}/${process.arch}`;
+  // The quota service only includes Gemini summary buckets for Hub clients.
+  cachedUserAgent = `antigravity/hub/${version} ${process.platform}/${process.arch}`;
   return cachedUserAgent;
 }
 
@@ -357,58 +358,26 @@ function quotaRecord({ windowLabel, usedPercent, resetsAt, planType, source, upd
 // + retrieveUserQuota (fallback for Gemini 5h) into quota_percent records.
 export function mapGeminiQuota(quotaJson, { summaryJson = null, planType = "Antigravity", updatedAt = new Date().toISOString() } = {}) {
   const records = [];
-  const seenLabels = new Set();
 
-  // 1. Primary: Gemini Models buckets from retrieveUserQuotaSummary (gemini-5h + gemini-weekly).
+  // Other groups have their own weekly limits (e.g. 3p-weekly and Argon).
+  // Only the two shared Gemini buckets describe this provider's plan usage.
   const groups = Array.isArray(summaryJson?.groups) ? summaryJson.groups : [];
-  const geminiSummaryBuckets = [];
-  const fallbackSummaryBuckets = [];
-  for (const g of groups) {
-    const gName = String(g?.displayName || "").toLowerCase();
-    for (const b of Array.isArray(g?.buckets) ? g.buckets : []) {
-      if (typeof b?.remainingFraction !== "number" || !Number.isFinite(b.remainingFraction)) continue;
-      const bid = String(b?.bucketId || "").toLowerCase();
-      if (bid.startsWith("gemini-") || (!bid.startsWith("3p-") && gName.includes("gemini"))) {
-        geminiSummaryBuckets.push(b);
-      } else if (!bid.startsWith("3p-")) {
-        geminiSummaryBuckets.push(b);
-      } else {
-        fallbackSummaryBuckets.push(b);
-      }
-    }
-  }
-
-  const emitSummaryBuckets = (list) => {
-    // Emit shortest window first (5h before Weekly) so dropdown & bar order stay consistent.
-    const sorted = [...list].sort((a, b) => {
-      const rank = (x) => (String(x?.window || "").toLowerCase() === "5h" ? 0 : 1);
-      return rank(a) - rank(b);
-    });
-    for (const b of sorted) {
-      const win = String(b?.window || "").toLowerCase();
-      const label = win === "weekly" ? "Weekly" : win === "5h" ? "5h" : (b?.displayName || "usage");
-      const key = label.toLowerCase();
-      if (seenLabels.has(key)) continue;
-      seenLabels.add(key);
-      records.push(
-        quotaRecord({
-          windowLabel: label,
-          usedPercent: (1 - Math.max(0, Math.min(1, b.remainingFraction))) * 100,
-          resetsAt: typeof b.resetTime === "string" ? b.resetTime : undefined,
-          planType,
-          source: GEMINI_QUOTA_SOURCE,
-          updatedAt,
-        }),
-      );
-    }
-  };
-
-  if (geminiSummaryBuckets.length) {
-    emitSummaryBuckets(geminiSummaryBuckets);
+  const summaryBuckets = groups.flatMap((g) => Array.isArray(g?.buckets) ? g.buckets : []);
+  for (const [id, label] of [["gemini-5h", "5h"], ["gemini-weekly", "Weekly"]]) {
+    const bucket = summaryBuckets.find((b) => b?.bucketId === id && Number.isFinite(b.remainingFraction));
+    if (!bucket) continue;
+    records.push(quotaRecord({
+      windowLabel: label,
+      usedPercent: (1 - bucket.remainingFraction) * 100,
+      resetsAt: bucket.resetTime,
+      planType,
+      source: GEMINI_QUOTA_SOURCE,
+      updatedAt,
+    }));
   }
 
   // 2. Fallback: Gemini models pool from retrieveUserQuota if summary lacked 5h.
-  if (!seenLabels.has("5h")) {
+  if (!records.some((r) => r.windowLabel === "5h")) {
     const buckets = Array.isArray(quotaJson?.buckets) ? quotaJson.buckets : [];
     const geminiBuckets = buckets.filter(
       (b) =>
@@ -433,13 +402,7 @@ export function mapGeminiQuota(quotaJson, { summaryJson = null, planType = "Anti
           updatedAt,
         }),
       );
-      seenLabels.add("5h");
     }
-  }
-
-  // 3. Last resort if neither Gemini summary nor Gemini model buckets existed.
-  if (!records.length && fallbackSummaryBuckets.length) {
-    emitSummaryBuckets(fallbackSummaryBuckets);
   }
 
   return records;
@@ -529,20 +492,21 @@ export async function fetchGeminiQuota({
     const reqBody = project ? { project } : {};
 
     const [qRes, sRes] = await Promise.all([
-      postCloudCode("/v1internal:retrieveUserQuota", reqBody, accessToken, fetchImpl, timeoutMs),
+      postCloudCode("/v1internal:retrieveUserQuota", reqBody, accessToken, fetchImpl, timeoutMs).catch(
+        () => ({ error: true }),
+      ),
       postCloudCode("/v1internal:retrieveUserQuotaSummary", reqBody, accessToken, fetchImpl, timeoutMs).catch(
         () => ({ error: true }),
       ),
     ]);
-    if (qRes.unauthorized) return { status: "needs_login", records: [] };
-    if (!qRes.ok) return { status: "error", records: [] };
 
-    const records = mapGeminiQuota(qRes.json, {
+    const records = mapGeminiQuota(qRes.ok ? qRes.json : null, {
       summaryJson: sRes?.ok ? sRes.json : null,
       planType,
       updatedAt: now.toISOString(),
     });
-    return { status: records.length ? "ok" : "error", records };
+    if (records.length) return { status: "ok", records };
+    return { status: qRes.unauthorized && !sRes.ok ? "needs_login" : "error", records: [] };
   } catch (e) {
     if (e?.needsLogin) return { status: "needs_login", records: [] };
     return { status: "error", records: [] };

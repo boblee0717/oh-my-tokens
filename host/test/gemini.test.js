@@ -81,6 +81,8 @@ test("parses Gemini CLI .jsonl and legacy .json sessions with id dedup and cache
     assert.equal(today.outputTokens, 150); // 100 + 50 thoughts
     assert.equal(today.cacheTokens, 4000);
     assert.equal(today.requests, 1);
+    assert.equal(records.find((r) => r.window === "today" && r.metricType === "estimated_cost").costUSD,
+      (6020 * 0.5 + 150 * 3 + 4000 * 0.05) / 1e6);
 
     const seven = pick(records, "gemini-3-flash-preview", "7d");
     assert.ok(seven);
@@ -161,6 +163,9 @@ test("parses Antigravity and Antigravity CLI transcripts and ignores transcript_
     assert.equal(neonToday.outputTokens, 600);
     assert.equal(neonToday.cacheTokens, 40000);
     assert.equal(neonToday.requests, 2);
+    const costs = records.filter((r) => r.metricType === "estimated_cost");
+    assert.equal(costs.find((r) => r.window === "today").costUSD, 0.027);
+    assert.ok(!costs.some((r) => r.model === "unknown"));
 
     const unknown7d = pick(records, "unknown", "7d");
     assert.ok(unknown7d);

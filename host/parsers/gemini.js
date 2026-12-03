@@ -1,6 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { homedir } from "node:os";
+import { estimateGeminiTurnCostUSD } from "../pricing.js";
 import { windowCutoff, tildePath } from "../util.js";
 
 // Parses local Gemini token logs under ~/.gemini (read-only, no credential files touched):
@@ -151,6 +152,7 @@ function parseAntigravityTranscript(text) {
       inputTokens,
       outputTokens,
       cacheTokens,
+      cacheCreationTokens: num(o.cache_creation_tokens),
     });
   }
   return [...byStep.values()];
@@ -197,7 +199,7 @@ export async function parseGeminiUsage(opts = {}) {
       byModel.set(e.model, arr);
     }
     for (const [model, group] of byModel) {
-      records.push({
+      const tokens = {
         id: `gemini:${model}:${window}:measured_tokens`,
         provider: "gemini",
         model,
@@ -216,7 +218,23 @@ export async function parseGeminiUsage(opts = {}) {
         warnings: [
           "`requests` counts LLM turns across Gemini CLI and Antigravity, not user prompts",
         ],
-      });
+      };
+      records.push(tokens);
+      const costs = group.map(estimateGeminiTurnCostUSD);
+      if (costs.every((cost) => cost !== null)) {
+        records.push({
+          ...tokens,
+          id: `gemini:${model}:${window}:estimated_cost`,
+          metricType: "estimated_cost",
+          inputTokens: 0,
+          outputTokens: 0,
+          cacheTokens: 0,
+          costUSD: costs.reduce((sum, cost) => sum + cost, 0),
+          currency: "USD",
+          confidence: "low",
+          warnings: ["Token usage valued at Google Standard API text rates; subscription charges may differ."],
+        });
+      }
     }
   }
   return records;
